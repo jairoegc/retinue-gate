@@ -753,3 +753,37 @@ list lacks.
 #### Scenario: A task transition on the server
 - **WHEN** a session calls `retinue_task` or `retinue_knowledge`
 - **THEN** the gate does not ask for an approval
+
+### Requirement: Self-notification is the one outward send without per-call approval
+The notifier's `send` and `test` SHALL run without an approval, because they
+can only reach the operator. Every other subcommand of the notifier SHALL be
+gated as an engine gated script.
+
+#### Scenario: Notifier send
+- **WHEN** a session runs `python3 bin/notify.py send --level info --title "x"`
+- **THEN** the gate allows it with no draft id
+
+### Requirement: The free class covers only the notifier
+Any other route to a notification channel (`curl`, MCP mail tools, or a
+script posting to an ntfy, SMTP or Home Assistant endpoint) SHALL stay gated
+as an external write. The notifier SHALL refuse any argument that names a
+destination.
+
+#### Scenario: Same channel by hand
+- **WHEN** a session runs `curl -d "x" https://ntfy.example/topic`
+- **THEN** the gate blocks it and gives a draft id, as for any POST
+
+#### Scenario: Destination smuggled in
+- **WHEN** a session runs the notifier's `send` with `--to someone@example.com`
+- **THEN** the notifier refuses the argument and sends nothing
+
+### Requirement: The notifier's configuration is the operator's
+The instance's notification settings and the notifier's secrets file SHALL be
+writable only by the operator. A session's write to either SHALL be blocked
+like a write to the roster, and a read of the secrets file SHALL be blocked
+like any other path there.
+
+#### Scenario: Agent adds a recipient
+- **WHEN** a session edits the instance's notification settings to add a
+  channel
+- **THEN** the edit is blocked and names the owner

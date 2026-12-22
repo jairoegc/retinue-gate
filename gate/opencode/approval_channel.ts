@@ -105,7 +105,7 @@ export function cardText(draft: string, i: ExecuteInput): string {
   return `draft ${draft}: ${i.tool}: ${callText(i)}`
 }
 
-function gateName(reason: string): string {
+export function gateName(reason: string): string {
   const at = reason.indexOf(":")
   return at > 0 && at < 40 ? reason.slice(0, at) : "gate"
 }

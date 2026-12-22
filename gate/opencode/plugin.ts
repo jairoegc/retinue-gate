@@ -16,7 +16,7 @@ import {
   cardStatus,
   checkToolCall,
   delegatedRun,
-  endCover,
+  afterToolCall,
   gateConfig,
   isRootSession,
   recordApprovalIfRoot,
@@ -86,7 +86,7 @@ export async function setupPlugin(
   await setupCards(ctx, config)
   await ctx.tool.hook("execute.before", (i) => checkToolCall(config, i))
   // Ends a payload's cover with its run (task 3.2); a failure throws out of setup.
-  await ctx.tool.hook("execute.after", (i) => endCover(i))
+  await ctx.tool.hook("execute.after", (i) => afterToolCall(i))
   await ctx.session.hook("prompt", async (i) => {
     // A summoned session's first message, or a mailbox wake, is an agent's:
     // never an approval.

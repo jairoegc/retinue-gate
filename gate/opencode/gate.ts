@@ -31,7 +31,7 @@
 // ----------------------------------------------------------------------------
 
 import { spawn } from "node:child_process"
-import { withTypedFallback, type CardChannel } from "./approval_channel"
+import { draftOf, gateName, withTypedFallback, type CardChannel } from "./approval_channel"
 import { inspectCodeMode } from "./code_mode"
 import { readFileSync } from "node:fs"
 import { homedir } from "node:os"
@@ -80,7 +80,7 @@ export type PluginContext = {
     ): Promise<unknown>
     hook(
       name: "execute.after",
-      cb: (i: ExecuteInput) => void | Promise<void>,
+      cb: (i: AfterInput) => void | Promise<void>,
     ): Promise<unknown>
   }
 }
@@ -351,6 +351,68 @@ export function useCover(i: ExecuteInput, now = Date.now()): boolean {
   return false
 }
 
+// --[ 3b. card notes ]---------------------------------------------------------
+//
+// Owns: telling the model that a call ran because the operator granted its
+// card. Without it a granted call looks exactly like one the gate never
+// stopped, and an agent testing the gate reads "not live" (2026-12-21).
+// Assumes OpenCode 2.2.7's execute.after: the hook may replace
+// `result.content`, which OpenCode then normalises with `output` exactly as
+// contentOf does (its own tool-input repair plugin appends a note this way).
+// Only a completed call gets the note: an error passes untouched.
+
+export type ContentPart = { type: string; text?: string; [key: string]: unknown }
+export type AfterInput = ExecuteInput & {
+  status?: string
+  result?: { content?: string | ContentPart[]; output?: unknown; [key: string]: unknown }
+}
+
+const NOTES_MAX = 256
+const approved = new Map<string, string>()
+
+function noteKey(i: ExecuteInput): string | null {
+  return i.sessionID && i.id ? `${i.sessionID}\n${i.id}` : null
+}
+
+export function rememberCardApproval(i: ExecuteInput, reason: string): void {
+  const key = noteKey(i)
+  const draft = draftOf(reason)
+  if (key === null || draft === null) return
+  // A call whose after never fires must not grow the map without end.
+  if (approved.size >= NOTES_MAX) approved.delete(approved.keys().next().value as string)
+  approved.set(key, `${gateName(reason)}: the operator approved this call on its approval card (draft ${draft}), so it ran.`)
+}
+
+// OpenCode's own rule: a string is one text part, a non-empty list is kept,
+// anything else is the output as text.
+export function contentOf(content: unknown, output: unknown): ContentPart[] {
+  if (typeof content === "string") return [{ type: "text", text: content }]
+  if (Array.isArray(content) && content.length > 0) return [...content]
+  let text: string
+  try {
+    text = typeof output === "string" ? output : (JSON.stringify(output) ?? String(output))
+  } catch {
+    text = String(output)
+  }
+  return [{ type: "text", text }]
+}
+
+export function noteCardApproval(i: AfterInput): void {
+  const key = noteKey(i)
+  if (key === null) return
+  const note = approved.get(key)
+  if (note === undefined) return
+  approved.delete(key)
+  if (i.status !== "completed" || i.result === undefined) return
+  i.result.content = [...contentOf(i.result.content, i.result.output), { type: "text", text: note }]
+}
+
+// Every execute.after the gate registers: the cover ends, then the note.
+export function afterToolCall(i: AfterInput): void {
+  endCover(i)
+  noteCardApproval(i)
+}
+
 // --[ 4. plugin ]--------------------------------------------------------------
 //
 // checkToolCall runs the guards in order; the first deny or failure throws.
@@ -419,6 +481,7 @@ export async function checkToolCall(config: GateConfig, i: ExecuteInput): Promis
     if (config.cards === undefined) throw withTypedFallback(err)
     if (!(await config.cards.offer(i, err))) throw withTypedFallback(err)
     await guards()
+    rememberCardApproval(i, err.message)
   }
   // Every guard passed on a payload that was not allowed: that is an operator
   // approval of the payload, so its named calls are covered.
@@ -438,7 +501,7 @@ export function gatePlugin(config: GateConfig) {
       await ctx.tool.hook("execute.before", (i) => checkToolCall(config, i))
       // Ends a payload's cover with its run (task 3.2). Awaited, so a failed
       // registration throws out of setup and the gate does not half-load.
-      await ctx.tool.hook("execute.after", (i) => endCover(i))
+      await ctx.tool.hook("execute.after", (i) => afterToolCall(i))
     },
   })
 }
@@ -618,5 +681,5 @@ export async function gateConfig(ctx: SetupContext, engineDir: string): Promise<
 export async function setupGate(ctx: SetupContext, engineDir: string): Promise<void> {
   const config = await gateConfig(ctx, engineDir)
   await ctx.tool.hook("execute.before", (i) => checkToolCall(config, i))
-  await ctx.tool.hook("execute.after", (i) => endCover(i))
+  await ctx.tool.hook("execute.after", (i) => afterToolCall(i))
 }

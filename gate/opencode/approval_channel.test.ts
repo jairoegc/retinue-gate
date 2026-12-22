@@ -28,7 +28,7 @@ import {
   type EvaluateInput,
 } from "./approval_channel"
 import { withTypedFallback } from "./approval_channel"
-import { checkToolCall, GUARD_SCRIPTS, recordCardApproval, type GateConfig } from "./gate"
+import { afterToolCall, checkToolCall, contentOf, GUARD_SCRIPTS, recordCardApproval, type AfterInput, type GateConfig } from "./gate"
 import { setupCards } from "./plugin"
 
 const tmp = mkdtempSync(join(tmpdir(), "cards-test-"))
@@ -411,4 +411,57 @@ test("the_pending_reader_takes_only_a_draft_id", () => {
   expect(read(DRAFT)).toEqual({ kind: "git push", tool: "Bash", folder: RECORD.cwd })
   expect(read("../../etc/x")).toBeNull()
   expect(pendingReader("")(DRAFT)).toBeNull()
+})
+
+// --[ card notes: a granted call says so in its result ]-----------------------
+
+function after(call: typeof PUSH, status: string, result?: AfterInput["result"]): AfterInput {
+  return { ...call, status, ...(result ? { result } : {}) }
+}
+
+test("a_granted_call_tells_the_model_in_its_result", async () => {
+  const { config } = wired("once")
+  const call = { ...PUSH, id: "call_note_1" }
+  await checkToolCall(config, call)
+  const done = after(call, "completed", { content: "Everything up-to-date", output: { exit: 0 } })
+  afterToolCall(done)
+  expect(done.result?.content).toEqual([
+    { type: "text", text: "Everything up-to-date" },
+    { type: "text", text: `Warden: the operator approved this call on its approval card (draft ${DRAFT}), so it ran.` },
+  ])
+  // Once: a second after for the same call adds nothing.
+  const again = after(call, "completed", { content: "x" })
+  afterToolCall(again)
+  expect(again.result?.content).toBe("x")
+})
+
+test("a_call_with_no_card_gets_no_note", async () => {
+  const { config, engineDir } = wired("never")
+  writeFileSync(join(engineDir, "marker"), "typed") // a typed approve: no card
+  const call = { ...PUSH, id: "call_note_2" }
+  await checkToolCall(config, call)
+  const done = after(call, "completed", { content: "ok" })
+  afterToolCall(done)
+  expect(done.result?.content).toBe("ok")
+})
+
+test("a_granted_call_that_failed_is_left_alone", async () => {
+  const { config } = wired("once")
+  const call = { ...PUSH, id: "call_note_3" }
+  await checkToolCall(config, call)
+  const failed = after(call, "error")
+  afterToolCall(failed)
+  expect(failed.result).toBeUndefined()
+  // and its note is gone, not left for a later call
+  const later = after(call, "completed", { content: "y" })
+  afterToolCall(later)
+  expect(later.result?.content).toBe("y")
+})
+
+test("content_is_normalised_as_opencode_does", () => {
+  const parts = [{ type: "text", text: "a" }]
+  expect(contentOf(parts, "ignored")).toEqual(parts)
+  expect(contentOf(parts, "ignored")).not.toBe(parts)
+  expect(contentOf([], "out")).toEqual([{ type: "text", text: "out" }])
+  expect(contentOf(undefined, { exit: 0 })).toEqual([{ type: "text", text: '{"exit":0}' }])
 })

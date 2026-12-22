@@ -809,3 +809,40 @@ shown, it SHALL give the typed `approve <id>` form.
 - **THEN** the error says the card expired and the operator may still approve
   it, and tells the agent to ask for a new card by retrying, not to relay a
   code
+
+### Requirement: The card log says what kind of action was answered
+Each card outcome SHALL be logged with the time, the draft id, the outcome, the
+kind of action, the tool, the folder and the session. The log SHALL NOT hold the
+command, the call's input or any content. A failure to read or write these
+fields SHALL NOT change the decision.
+
+#### Scenario: A granted push
+- **WHEN** the operator approves a `git push` card
+- **THEN** the log entry has the kind `git push`, the folder and the session,
+  and not the command
+
+#### Scenario: A web request
+- **WHEN** the operator answers a card for a `curl` POST
+- **THEN** the log entry has the kind `web request`
+
+#### Scenario: No pending record
+- **WHEN** the record for a card cannot be read
+- **THEN** the outcome is logged without the kind, and the approval works as
+  usual
+
+### Requirement: A granted call says it was approved
+A call that ran because the operator granted its approval card SHALL end
+its result with one line from the gate naming the draft id. A call that
+failed, or ran without a card, SHALL get no such line.
+
+#### Scenario: Granted and completed
+- **WHEN** the operator grants a card and the call completes
+- **THEN** its result ends with the gate's line naming the draft
+
+#### Scenario: Granted but failed
+- **WHEN** the operator grants a card and the call fails
+- **THEN** the error is left as it is
+
+#### Scenario: No card
+- **WHEN** a call runs on a typed approve or was never blocked
+- **THEN** its result has no such line

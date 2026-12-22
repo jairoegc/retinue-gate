@@ -10,7 +10,8 @@
 ## 2. Verify
 
 - [x] 2.1 The full gate test suite and `openspec validate card-log-type --strict` pass
-- [ ] 2.2 Approve one harmless card on the live server; its log entry names the kind
+- [x] 2.2 Approve one harmless card on the live server; its log entry names the kind
+  2026-12-22: the granted cards 99097c575f0f (Edit) and 06d3e2996fe8 (Bash) log `kind: write`, the tool, folder and session; no command text.
 
 ## Workflow follow-up
 

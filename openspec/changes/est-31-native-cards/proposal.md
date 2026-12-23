@@ -55,3 +55,10 @@ commands.
   messages and instructions that mention `approve <id>`.
 - The pending records feed the doctor and the pets. Both have to read the
   open cards instead.
+
+## OpenCode 2.6.7 (measured in EST-29)
+
+Each Code Mode call now has its own call id in plugin hooks, the hooks say
+whether a script made the call, and `execute.before` can reject with
+`Tool.Error`. Also add `opencode.session.rename` to the allowed calls: the
+name now has three parts and asks for a card.

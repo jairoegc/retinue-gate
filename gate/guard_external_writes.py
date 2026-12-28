@@ -42,6 +42,7 @@ from common import (
     load_policy,
     missing_policy,
     record_pending,
+    record_release,
     run_guard,
 )
 
@@ -617,6 +618,10 @@ def check_write(event: dict) -> str | None:
         )
     approval_id = draft_id(tool_name, approval_input)
     if consume_approval(approval_id):
+        if tool_name == "Bash":
+            record_release(
+                loaded, event.get("session_id") or "", approval_input["command"]
+            )
         return None
     record_pending(
         approval_id,

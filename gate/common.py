@@ -189,6 +189,26 @@ def consume_approval(approval_id: str) -> bool:
     return time.time() - recorded_at <= APPROVAL_TTL_SECONDS
 
 
+def record_release(found, session_id: str, command: str) -> None:
+    """Note that the operator released this exact shell command.
+
+    A session box keeps the git, SSH and GitHub logins from a command unless
+    such a note exists: it takes the note, once. Written under the policy's
+    state folder; without one, or on a write error, the command runs without
+    logins.
+    """
+    folder = found.state_folder()
+    if folder is None or not session_id:
+        return
+    name = hashlib.sha256(f"{session_id}\0{command}".encode()).hexdigest()
+    try:
+        target = folder / "released-commands"
+        target.mkdir(parents=True, exist_ok=True, mode=0o700)
+        (target / name).write_text(str(time.time()))
+    except OSError:
+        return
+
+
 def record_pending(approval_id: str, tool_name: str, target: str, cwd: str) -> None:
     """Note that a draft waits for `approve <id>`: shape only, never the input.
 

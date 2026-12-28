@@ -14,9 +14,11 @@
 //  GOTCHA   @opencode/plugin is not a dependency (design D6), so the plugin
 //           types are declared structurally below. Keep them minimal.
 //  CODE MODE An `execute` payload is read by code_mode.ts: its calls are
-//           named `tools.name(` or `tools.namespace.name(`, and only
-//           allow-listed names pass (opencode.session_rename, retinue_spawn,
-//           retinue_close). An allowed payload is judged by the secrets guard.
+//           named by dotted paths such as `tools.name(` or
+//           `tools.opencode.session.rename(`, and only allow-listed names pass
+//           (opencode.session.rename, 2.2.7's opencode.session_rename,
+//           retinue_spawn, retinue_close). An allowed payload is judged by the
+//           secrets guard.
 //  COVER    A passed payload covers the nested calls it names (section 3c):
 //           those calls skip the external-writes guard only. The cover lives in
 //           memory, keyed by session and message id, and ends on execute.after
@@ -255,19 +257,19 @@ function liveCovers(key: string, now: number): Cover[] {
   return live
 }
 
-// A nested call's tool id is the catalog name with its namespace joined by an
-// underscore (live 2.2.7: `opencode_session_rename`, never the bare name and
-// never the dotted one). Accept exactly the three forms of the SAME roster
-// tool: dotted (`opencode.session_rename`), underscored (`opencode_session_rename`)
-// and, for a top-level tool, the bare name. Nothing else: a suffixed or
+// A nested call's tool id is the catalog path with every separator joined by
+// an underscore. Measured live on 2.6.7: `opencode.session.rename` arrives as
+// `opencode_session_rename`; 2.2.7 reported the same id for its two-part
+// `opencode.session_rename`, never the bare name and never the dotted id.
+// Accept exactly the three forms of the SAME roster tool: dotted
+// (`opencode.session.rename`), fully underscored (`opencode_session_rename`)
+// and the bare tool name (`rename`). Nothing else: a suffixed or
 // other-namespace id is not this tool and does not answer to it.
 export function answersTo(tool: string, qualified: string): boolean {
   if (tool === qualified) return true
+  if (tool === qualified.replaceAll(".", "_")) return true
   const dot = qualified.lastIndexOf(".")
-  if (dot < 0) return false
-  const namespace = qualified.slice(0, dot)
-  const name = qualified.slice(dot + 1)
-  return tool === `${namespace}_${name}` || tool === name
+  return dot > 0 && tool === qualified.slice(dot + 1)
 }
 
 // The gate's policy (gate/policy.py: same path, same override variable).

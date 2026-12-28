@@ -259,8 +259,9 @@ both harnesses.
 ### Requirement: A Code Mode payload is judged by the calls it makes
 The OpenCode gate SHALL inspect every `execute` payload and allow it only when
 all calls are explicitly allow-listed. Indexed or aliased access SHALL follow
-the unknown-tool approval path. It SHALL recognize `tools.<name>(` and
-`tools.<namespace>.<name>(`, matching namespaced calls only against their
+the unknown-tool approval path. It SHALL recognize dotted catalog paths of one
+to three parts (`tools.<name>(`, `tools.<namespace>.<name>(` and
+`tools.<namespace>.<namespace>.<name>(`), matching calls only against their
 fully qualified allow-list names. Allowed payloads SHALL remain subject to the
 secrets guard.
 
@@ -268,13 +269,23 @@ secrets guard.
 - **WHEN** a payload contains only `tools.retinue_spawn(...)`
 - **THEN** the call runs with no draft id and no approval
 
-#### Scenario: A namespaced rename needs no approval
+#### Scenario: A three-part rename needs no approval
+- **WHEN** a payload contains only `tools.opencode.session.rename(...)`
+- **THEN** the call runs with no draft id and no approval
+
+#### Scenario: The previous two-part rename still needs no approval
 - **WHEN** a payload contains only `tools.opencode.session_rename(...)`
 - **THEN** the call runs with no draft id and no approval
 
 #### Scenario: A namespace is not borrowed
-- **WHEN** a payload calls an allow-listed name under another namespace, such
-  as `tools.other.session_rename(...)`
+- **WHEN** a payload calls an allow-listed rename under another namespace, such
+  as `tools.other.session.rename(...)` or `tools.other.session_rename(...)`
+- **THEN** it is not allowed and falls through to the approval path
+
+#### Scenario: Other session calls still ask
+- **WHEN** a payload calls `tools.opencode.session.create(...)`,
+  `tools.opencode.session.move(...)`, `tools.opencode.session.prompt(...)` or
+  `tools.opencode.session.interrupt(...)`
 - **THEN** it is not allowed and falls through to the approval path
 
 #### Scenario: A shell call still asks
@@ -297,7 +308,14 @@ ask again for a nested call of that same payload run whose tool the payload
 names and has not already used. Any other nested call, or one arriving after
 the payload run ended, SHALL be judged as any other call.
 
-#### Scenario: Nested call under the underscored id
+#### Scenario: Nested call under the measured id
+- **WHEN** a passed payload names `opencode.session.rename`, the nested call
+  arrives under any of the three forms a provider uses for that one tool —
+  `opencode.session.rename`, `opencode_session_rename` (measured on OpenCode
+  2.6.7) or the bare `rename`
+- **THEN** the nested call runs with no second draft id
+
+#### Scenario: Nested call under the previous two-part name
 - **WHEN** a passed payload names `opencode.session_rename`, the nested call
   arrives under any of the three forms a provider uses for that one tool —
   `opencode.session_rename`, `opencode_session_rename` or the bare
@@ -306,13 +324,14 @@ the payload run ended, SHALL be judged as any other call.
 
 #### Scenario: An id that resembles a named call
 - **WHEN** a nested call arrives as `opencode_session_rename_extra`,
-  `other_session_rename`, `opencode_session`, `opencode__session_rename` or
-  `opencode.session.rename`
+  `other_session_rename`, `opencode_session`, `opencode__session_rename`,
+  `other.session.rename`, `opencode_session_create`, `opencode_session_move`,
+  `opencode_session_prompt` or `opencode_session_interrupt`
 - **THEN** no cover matches it and it asks with its own draft id
 
 #### Scenario: Approved payload runs once on one approval
 - **WHEN** the operator approves the draft id of a payload that calls
-  `tools.opencode.session_rename(...)` and the identical payload is retried
+  `tools.opencode.session.rename(...)` and the identical payload is retried
 - **THEN** the payload and its nested rename run with no second draft id
 
 #### Scenario: Retry keeps one id

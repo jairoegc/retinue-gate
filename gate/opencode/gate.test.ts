@@ -12,7 +12,18 @@ import { expect, test } from "bun:test"
 import { mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import { checkToolCall, gatePlugin, isRootSession, runGuard, toClaudeShape, type ClaudeEvent } from "./gate"
+import {
+  answersTo,
+  checkToolCall,
+  endCover,
+  gatePlugin,
+  isRootSession,
+  recordCover,
+  runGuard,
+  toClaudeShape,
+  useCover,
+  type ClaudeEvent,
+} from "./gate"
 
 // gate/opencode/ lives inside the engine: two levels up is the engine root.
 const ENGINE = resolve(import.meta.dir, "../..")
@@ -80,6 +91,50 @@ test("passes_unknown_tool_through_with_original_name_and_args", () => {
     tool_name: "subagent",
     tool_input: { agent: "a", prompt: "p" },
   })
+})
+
+// --[ 1b. nested call ids for covers ]-----------------------------------------
+
+test("answers_to_matches_the_measured_2627_nested_rename_id", () => {
+  for (const id of ["opencode.session.rename", "opencode_session_rename", "rename"]) {
+    expect(answersTo(id, "opencode.session.rename")).toBe(true)
+  }
+})
+
+test("answers_to_keeps_the_previous_two_part_rename_forms", () => {
+  for (const id of ["opencode.session_rename", "opencode_session_rename", "session_rename"]) {
+    expect(answersTo(id, "opencode.session_rename")).toBe(true)
+  }
+})
+
+test("answers_to_refuses_lookalikes_and_other_session_calls", () => {
+  const ids = [
+    "opencode_session_rename_extra",
+    "other_session_rename",
+    "opencode_session",
+    "opencode__session_rename",
+    "other.session.rename",
+    "opencode_session_create",
+    "opencode_session_move",
+    "opencode_session_prompt",
+    "opencode_session_interrupt",
+  ]
+  for (const id of ids) expect(answersTo(id, "opencode.session.rename")).toBe(false)
+})
+
+test("a_cover_for_the_three_part_rename_matches_the_measured_nested_id_once", () => {
+  const base = { sessionID: "sess-cover-rename", messageID: "msg-cover-rename" }
+  recordCover({ ...base, tool: "execute", input: {} }, ["opencode.session.rename"])
+  expect(useCover({ ...base, tool: "opencode_session_rename", input: {} })).toBe(true)
+  expect(useCover({ ...base, tool: "opencode_session_rename", input: {} })).toBe(false)
+  endCover({ ...base, tool: "execute", input: {} })
+})
+
+test("a_cover_for_rename_does_not_match_another_session_call", () => {
+  const base = { sessionID: "sess-cover-create", messageID: "msg-cover-create" }
+  recordCover({ ...base, tool: "execute", input: {} }, ["opencode.session.rename"])
+  expect(useCover({ ...base, tool: "opencode_session_create", input: {} })).toBe(false)
+  endCover({ ...base, tool: "execute", input: {} })
 })
 
 // --[ 2. decisions and failure modes ]------------------------------------------

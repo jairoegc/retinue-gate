@@ -36,28 +36,52 @@ test("one disallowed call spoils a payload that also summons", () => {
   expect(inspectCodeMode(code).allowed).toBe(false)
 })
 
-test("a namespaced rename alone is allowed", () => {
+test("a three-part rename alone is allowed", () => {
+  expect(inspectCodeMode(`await tools.opencode.session.rename({ title: "x" })`).allowed).toBe(true)
+})
+
+test("the previous two-part rename is still allowed", () => {
   expect(inspectCodeMode(`await tools.opencode.session_rename({ title: "x" })`).allowed).toBe(true)
 })
 
 test("a rename beside a shell call is refused", () => {
-  const code = `await tools.opencode.session_rename({ title: "x" })\nawait tools.shell({ command: "ls" })`
+  const code = `await tools.opencode.session.rename({ title: "x" })\nawait tools.shell({ command: "ls" })`
   expect(inspectCodeMode(code).allowed).toBe(false)
 })
 
 test("a rename under another namespace is refused", () => {
-  expect(inspectCodeMode(`await tools.other.session_rename({ title: "x" })`).allowed).toBe(false)
+  for (const call of ["tools.other.session.rename", "tools.other.session_rename"]) {
+    expect(inspectCodeMode(`await ${call}({ title: "x" })`).allowed).toBe(false)
+  }
+})
+
+test("other session calls are refused: only rename is card-free", () => {
+  for (const verb of ["create", "move", "prompt", "interrupt"]) {
+    const verdict = inspectCodeMode(`await tools.opencode.session.${verb}({ title: "x" })`)
+    expect(verdict.allowed).toBe(false)
+    expect(verdict.reason).toContain(`opencode.session.${verb}`)
+  }
+})
+
+test("a longer rename-like name is refused", () => {
+  expect(inspectCodeMode(`await tools.opencode.session.rename_extra({ title: "x" })`).allowed).toBe(false)
 })
 
 test("an unnamespaced rename is refused: the catalog names it under opencode", () => {
-  expect(inspectCodeMode(`await tools.session_rename({ title: "x" })`).allowed).toBe(false)
+  for (const call of ["tools.session_rename", "tools.session.rename", "tools.rename"]) {
+    expect(inspectCodeMode(`await ${call}({ title: "x" })`).allowed).toBe(false)
+  }
 })
 
 test("indexed access under a namespace is refused", () => {
   expect(inspectCodeMode(`await tools.opencode["x"]({ title: "x" })`).allowed).toBe(false)
+  expect(inspectCodeMode(`await tools.opencode.session["rename"]({ title: "x" })`).allowed).toBe(false)
 })
 
 test("the qualified name is what the verdict reports", () => {
+  expect(inspectCodeMode(`await tools.opencode.session.rename({ title: "x" })`).calls).toEqual([
+    "opencode.session.rename",
+  ])
   expect(inspectCodeMode(`await tools.opencode.session_rename({ title: "x" })`).calls).toEqual([
     "opencode.session_rename",
   ])
@@ -109,6 +133,12 @@ const config = (engineDir: string): GateConfig => ({ engineDir, cwd: tmp })
 test("a summon payload passes without an approval", async () => {
   const engine = fakeEngine("allow")
   const code = `return await tools.retinue_spawn({ agent: "x", title: "y" })`
+  await checkToolCall(config(engine), { tool: "execute", input: { code } })
+})
+
+test("a three-part rename payload passes without an approval", async () => {
+  const engine = fakeEngine("allow")
+  const code = `return await tools.opencode.session.rename({ title: "x" })`
   await checkToolCall(config(engine), { tool: "execute", input: { code } })
 })
 

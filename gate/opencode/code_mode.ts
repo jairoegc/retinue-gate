@@ -15,11 +15,14 @@
 //  GOTCHA   A static scan is not a sandbox. `tools[name]()` and any dynamic
 //           access are refused outright, and a payload with no call at all is
 //           refused too: silence is not evidence.
-//  FORM     Two call shapes are read: `tools.name(` and `tools.namespace.name(`.
-//           A namespaced call is named `namespace.name`, the Code Mode catalog's
-//           own name, and the allow-list holds those qualified names, so
-//           `tools.other.session_rename(` never borrows `opencode.session_rename`.
-//           A top-level name is its own name. Bracket access stays refused.
+//  FORM     Dotted call paths are read: `tools.name(`, `tools.namespace.name(`
+//           and `tools.namespace.namespace.name(` (OpenCode 2.6.7's catalog
+//           calls rename `opencode.session.rename`). A call is named by its
+//           full dotted path, the Code Mode catalog's own name, and the
+//           allow-list holds those qualified names, so
+//           `tools.other.session.rename(` never borrows
+//           `opencode.session.rename`. A top-level name is its own name.
+//           Bracket access stays refused.
 // ----------------------------------------------------------------------------
 
 import { tool } from "./product"
@@ -29,22 +32,26 @@ import { tool } from "./product"
 // else: summing a session, and naming one (a title leaves the machine with no
 // content but itself).
 // Names are qualified: a top-level tool is its own name, a namespaced one is
-// `<namespace>.<name>` as the Code Mode catalog writes it (design D2). So
-// `tools.other.session_rename(` never borrows `opencode.session_rename`.
+// its full dotted path as the Code Mode catalog writes it (design D2). So
+// `tools.other.session.rename(` never borrows `opencode.session.rename`.
 export const CODE_MODE_ALLOWED: ReadonlySet<string> = new Set([
   tool("spawn"),
   tool("close"),
+  "opencode.session.rename",
+  // OpenCode 2.2.7's two-part name; kept so a rollback still renames without
+  // a card. Both entries are the same rename and nothing adjacent.
   "opencode.session_rename",
 ])
 
 export type CodeVerdict = { allowed: boolean; reason: string; calls: string[] }
 
-// `tools.name(` or `tools.namespace.name(`; group 1 is the namespace, if any.
-const CALL = /\btools\s*\.\s*(?:([A-Za-z0-9_]+)\s*\.\s*)?([A-Za-z0-9_]+)\s*\(/g
+// `tools.name(` or `tools.a.b(`; group 1 is the dotted path, spaces around
+// the dots included so `tools.opencode . session . rename (` reads the same.
+const CALL = /\btools\s*\.\s*([A-Za-z0-9_]+(?:\s*\.\s*[A-Za-z0-9_]+)*)\s*\(/g
 const INDEXED = /\btools\s*\[/
-// A payload that reaches for the tools object any other way than `tools.name(`
-// is not inspectable, so it is not allowed.
-const SUSPICIOUS = /\btools\b(?!\s*\.\s*[A-Za-z0-9_]+\s*\()/
+// A payload that reaches for the tools object any other way than a dotted
+// direct call is not inspectable, so it is not allowed.
+const SUSPICIOUS = /\btools\b(?!\s*\.\s*[A-Za-z0-9_]+(?:\s*\.\s*[A-Za-z0-9_]+)*\s*\()/
 
 // A string literal cannot call anything, and prose mentioning "tools" made
 // the scan refuse honest payloads. Code inside a string is inert; blank it out
@@ -60,7 +67,7 @@ export function inspectCodeMode(code: string): CodeVerdict {
   if (INDEXED.test(text)) {
     return { allowed: false, reason: "indexed access to tools", calls: [] }
   }
-  const calls = [...text.matchAll(CALL)].map((m) => (m[1] ? `${m[1]}.${m[2]}` : m[2]))
+  const calls = [...text.matchAll(CALL)].map((m) => m[1].replace(/\s*\.\s*/g, "."))
   if (calls.length === 0) {
     return { allowed: false, reason: "no tool call in the payload", calls }
   }

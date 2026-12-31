@@ -443,8 +443,10 @@ MCP_TARGETS = (
 
 
 # Kinds the operator chose to stop asking about (EST-31, card log
-# 2026-12-17 to 2026-12-31). Delegated runs still refuse external writes.
-EXEMPT_KINDS = frozenset({"pr", "confluence", "engine", "atlassian"})
+# 2026-12-17 to 2026-12-31; engine scripts narrowed out on 2026-12-31 so
+# `learn.py file` and new subcommands stay gated). Delegated runs still
+# refuse external writes.
+EXEMPT_KINDS = frozenset({"pr", "confluence", "atlassian"})
 
 
 def target_kind(tool_name: str, command: str) -> str:

@@ -165,11 +165,11 @@ def test_operator_exempt_kinds_run_without_a_card(world, tmp_path):
 
     for tool, tool_input in (
         ("Bash", {"command": "gh pr create --fill"}),
+        ("Bash", {"command": "gh pr merge 12 --squash"}),
         (
             "mcp__claude_ai_Atlassian_Rovo__updateConfluencePage",
             {"body": "x"},
         ),
-        ("Bash", {"command": "python3 bin/learn.py file issue.md"}),
     ):
         assert hook(world, "guard_external_writes.py", tool, tool_input)[0] == "allow"
 
@@ -196,7 +196,11 @@ def test_operator_exempt_kinds_run_without_a_card(world, tmp_path):
 def test_exempt_kinds_keep_cards_for_grants_delegated_and_other_kinds(world):
     home, work, policy = world
     data = json.loads(policy.read_text())
-    data["scripts"] = {"bin/grant.py": ["list"], "bin/learn.py": ["draft"]}
+    data["scripts"] = {
+        "bin/grant.py": ["list"],
+        "bin/learn.py": ["draft"],
+        "bin/notify.py": ["send"],
+    }
     data["delegated_env"] = "RETINUE_DELEGATED"
     policy.write_text(json.dumps(data))
 
@@ -207,6 +211,19 @@ def test_exempt_kinds_keep_cards_for_grants_delegated_and_other_kinds(world):
         {"command": "python3 bin/grant.py add me /tmp/x"},
     )
     assert grant[0] == "deny"
+
+    for command in (
+        "python3 bin/learn.py file engine-issues/2026-10-23-x.md",
+        "python3 bin/learn.py publish",
+        "python3 bin/notify.py configure --topic x",
+    ):
+        denied = hook(
+            world,
+            "guard_external_writes.py",
+            "Bash",
+            {"command": command},
+        )
+        assert denied[0] == "deny", command
 
     delegated = hook(
         world,

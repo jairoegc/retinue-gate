@@ -74,18 +74,28 @@ policy SHALL be refused in every session, with no card to grant them.
 - **THEN** it is refused and no card appears
 
 ### Requirement: Routine kinds chosen by the operator need no card
-The kinds the operator chose as routine on 2026-12-30 SHALL run without a
-draft or card in an interactive session: `pr`, `confluence`, `engine` and
-`atlassian`. Grant changes SHALL keep the gate's approval, every other kind
-SHALL keep its card, and delegated runs SHALL still refuse gated writes.
+The kinds the operator chose as routine (2026-12-30, narrowed 2026-12-31)
+SHALL run without a draft or card in an interactive session: `pr`,
+`confluence` and `atlassian`. Grant changes, `learn.py file`, new or unknown
+subcommands of `learn.py` and `notify.py`, every other kind, and delegated
+runs SHALL keep the gate's approval.
 
 #### Scenario: Pull request
-- **WHEN** a session runs `gh pr create --fill`
+- **WHEN** a session runs `gh pr create --fill` or `gh pr merge 12 --squash`
 - **THEN** it runs with no draft or card
 
 #### Scenario: Confluence write
 - **WHEN** a session updates a Confluence page
 - **THEN** the call runs with no draft or card
+
+#### Scenario: Filing a public engine issue still asks
+- **WHEN** a session runs `learn.py file engine-issues/2026-12-31-x.md`
+- **THEN** the call still asks with a card
+
+#### Scenario: A new engine subcommand still asks
+- **WHEN** a session runs a `learn.py` or `notify.py` subcommand not listed
+  as free
+- **THEN** the call still asks with a card
 
 #### Scenario: Jira still asks
 - **WHEN** a session edits a Jira issue

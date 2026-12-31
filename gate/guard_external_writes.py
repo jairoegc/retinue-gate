@@ -442,6 +442,11 @@ MCP_TARGETS = (
 )
 
 
+# Kinds the operator chose to stop asking about (EST-31, card log
+# 2026-12-17 to 2026-12-31). Delegated runs still refuse external writes.
+EXEMPT_KINDS = frozenset({"pr", "confluence", "engine", "atlassian"})
+
+
 def target_kind(tool_name: str, command: str) -> str:
     """The kind of a blocked call, for the pending record and the card log.
 
@@ -460,7 +465,8 @@ def target_kind(tool_name: str, command: str) -> str:
             if words[:2] == ["gh", "pr"]:
                 return "pr"
             if gated_script_call(program, args):
-                return "engine"
+                # Grant changes are policy changes, never routine engine work.
+                return "grant" if Path(args[0]).name == "grant.py" else "engine"
             if twg.is_twg(program):
                 return twg.target(args)
             if program == "gh" and gh_writes(args):
@@ -599,8 +605,10 @@ def check_write(event: dict) -> str | None:
         # Bind to the command alone: the free-text description may be
         # reworded on retry and must not void the operator's approval.
         approval_input = {"command": command}
+        kind = "pack" if notes else target_kind(tool_name, command)
     elif tool_name.startswith("mcp__") and is_external_write(tool_name):
         approval_input = tool_input
+        kind = target_kind(tool_name, "")
     else:
         return None
     gate, orchestrator = display_names()
@@ -616,6 +624,8 @@ def check_write(event: dict) -> str | None:
             f"{gate}: delegated runs never write externally. Return this call "
             f"to {orchestrator} as a draft (tool name and full input)."
         )
+    if kind in EXEMPT_KINDS:
+        return None
     approval_id = draft_id(tool_name, approval_input)
     if consume_approval(approval_id):
         if tool_name == "Bash":
@@ -626,7 +636,7 @@ def check_write(event: dict) -> str | None:
     record_pending(
         approval_id,
         tool_name,
-        "pack" if notes else target_kind(tool_name, approval_input.get("command", "")),
+        kind,
         event.get("cwd") or os.getcwd(),
     )
     prefix = f"{gate}: {note} " if note else f"{gate}: "

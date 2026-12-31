@@ -26,7 +26,7 @@ def world(tmp_path):
     return tmp_path, work, policy
 
 
-def hook(world, guard, tool, tool_input):
+def hook(world, guard, tool, tool_input, extra_env=None):
     home, work, _ = world
     event = {
         "session_id": "s1",
@@ -35,12 +35,14 @@ def hook(world, guard, tool, tool_input):
         "tool_name": tool,
         "tool_input": tool_input,
     }
+    env = {"HOME": str(home), "PATH": os.environ.get("PATH", "")}
+    env.update(extra_env or {})
     done = subprocess.run(
         [sys.executable, str(GATE / guard)],
         input=json.dumps(event),
         capture_output=True,
         text=True,
-        env={"HOME": str(home), "PATH": os.environ.get("PATH", "")},
+        env=env,
         cwd=work,
         check=False,
         timeout=60,
@@ -153,3 +155,72 @@ def test_check_write_without_a_policy_keeps_to_the_folder(world, tmp_path):
     home, work, policy = world
     policy.unlink()
     assert check_write(world, home / "y", work).returncode == 1
+
+
+def test_operator_exempt_kinds_run_without_a_card(world, tmp_path):
+    home, work, policy = world
+    data = json.loads(policy.read_text())
+    data["scripts"] = {"bin/learn.py": ["draft"]}
+    policy.write_text(json.dumps(data))
+
+    for tool, tool_input in (
+        ("Bash", {"command": "gh pr create --fill"}),
+        (
+            "mcp__claude_ai_Atlassian_Rovo__updateConfluencePage",
+            {"body": "x"},
+        ),
+        ("Bash", {"command": "python3 bin/learn.py file issue.md"}),
+    ):
+        assert hook(world, "guard_external_writes.py", tool, tool_input)[0] == "allow"
+
+    stub = tmp_path / "twg-bin"
+    stub.mkdir()
+    twg = stub / "twg"
+    twg.write_text(
+        "#!/bin/sh\n"
+        "printf '%s\\n' '{\"sections\":[{\"entries\":[{\"path\":\"bitbucket\","
+        "\"commands\":[\"repo create*\"]}]}]}'\n"
+    )
+    twg.chmod(0o755)
+    env = {"PATH": f"{stub}:{os.environ['PATH']}"}
+    out = hook(
+        world,
+        "guard_external_writes.py",
+        "Bash",
+        {"command": "twg bitbucket repo create"},
+        extra_env=env,
+    )
+    assert out[0] == "allow", out
+
+
+def test_exempt_kinds_keep_cards_for_grants_delegated_and_other_kinds(world):
+    home, work, policy = world
+    data = json.loads(policy.read_text())
+    data["scripts"] = {"bin/grant.py": ["list"], "bin/learn.py": ["draft"]}
+    data["delegated_env"] = "RETINUE_DELEGATED"
+    policy.write_text(json.dumps(data))
+
+    grant = hook(
+        world,
+        "guard_external_writes.py",
+        "Bash",
+        {"command": "python3 bin/grant.py add me /tmp/x"},
+    )
+    assert grant[0] == "deny"
+
+    delegated = hook(
+        world,
+        "guard_external_writes.py",
+        "Bash",
+        {"command": "gh pr create --fill"},
+        extra_env={"RETINUE_DELEGATED": "1"},
+    )
+    assert delegated[0] == "deny"
+
+    jira = hook(
+        world,
+        "guard_external_writes.py",
+        "mcp__claude_ai_Atlassian_Rovo__editJiraIssue",
+        {"fields": {"summary": "x"}},
+    )
+    assert jira[0] == "deny"

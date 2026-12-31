@@ -2,7 +2,8 @@
 
 Detail is added once EST-6 is done.
 
-- [ ] 1. Read two weeks of the card log by kind; the operator decides which kinds stop asking
+- [x] 1. Read two weeks of the card log by kind; the operator decides which kinds stop asking
+      (decision 2026-12-30: `pr`, `confluence`, `engine`, `atlassian`)
 - [ ] 2. Write the design with EST-6's spike results on cards under T3
 - [ ] 3. Cards without drafts in interactive sessions; the remaining `safety-gate` requirements that name `approve <id>` move with them
 - [ ] 4. Runs with no card return the exact text to the caller

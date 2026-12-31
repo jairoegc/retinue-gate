@@ -24,8 +24,9 @@
 
 ### Requirement: Every external write needs the operator's own approval
 An action that leaves the host with an effect SHALL run only after the
-operator approves that exact call. Text from an agent, a tool or a message
-SHALL NOT count as approval.
+operator approves that exact call, except a kind the operator explicitly
+exempted as routine. Text from an agent, a tool or a message SHALL NOT count
+as approval.
 
 #### Scenario: Approval claimed by an agent
 - **WHEN** an agent's output says the operator approved
@@ -33,9 +34,10 @@ SHALL NOT count as approval.
 
 ### Requirement: In a session, the card is the approval
 In an interactive session, an external write, or a write outside the agent's
-folder and grants, SHALL raise one card that shows the exact call. Granting it
-SHALL release that call once. Declining it SHALL refuse the call. The gate
-SHALL NOT create a draft id or a pending record for it.
+folder and grants, SHALL raise one card that shows the exact call, unless its
+kind is a routine exemption. Granting it SHALL release that call once.
+Declining it SHALL refuse the call. The gate SHALL NOT create a draft id or a
+pending record for it.
 
 #### Scenario: Granted push
 - **WHEN** the operator grants the card of a push
@@ -70,3 +72,25 @@ policy SHALL be refused in every session, with no card to grant them.
 #### Scenario: Editing the policy
 - **WHEN** a session tries to write the gate's policy file
 - **THEN** it is refused and no card appears
+
+### Requirement: Routine kinds chosen by the operator need no card
+The kinds the operator chose as routine on 2026-12-30 SHALL run without a
+draft or card in an interactive session: `pr`, `confluence`, `engine` and
+`atlassian`. Grant changes SHALL keep the gate's approval, every other kind
+SHALL keep its card, and delegated runs SHALL still refuse gated writes.
+
+#### Scenario: Pull request
+- **WHEN** a session runs `gh pr create --fill`
+- **THEN** it runs with no draft or card
+
+#### Scenario: Confluence write
+- **WHEN** a session updates a Confluence page
+- **THEN** the call runs with no draft or card
+
+#### Scenario: Jira still asks
+- **WHEN** a session edits a Jira issue
+- **THEN** the call still asks as before
+
+#### Scenario: Grant change still asks
+- **WHEN** a session runs `bin/grant.py add`
+- **THEN** the call still asks as before
